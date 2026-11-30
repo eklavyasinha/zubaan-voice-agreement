@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -10,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 
 from backend.clock import Clock, SystemClock
 from backend.config import Settings, get_settings
-from backend.database import Database
+from backend.database import Database, KVDatabase
 from backend.routes import router
 from backend.security import JoinRateLimiter
 
@@ -19,13 +20,20 @@ def create_app(
     *,
     settings: Settings | None = None,
     clock: Clock | None = None,
-    db: Database | None = None,
+    db: Database | KVDatabase | None = None,
     ai_client: object | None = None,
     transcriber_client: object | None = None,
 ) -> FastAPI:
     cfg = settings or get_settings()
     clk: Clock = clock or SystemClock()
-    database = db or Database(cfg.zubaan_db_path, clock=clk, ttl_days=cfg.zubaan_ttl_days)
+    if db is not None:
+        database: Database | KVDatabase = db
+    else:
+        kv_creds = cfg.resolved_kv_credentials()
+        if kv_creds is not None:
+            database = KVDatabase(kv_creds[0], kv_creds[1], clock=clk, ttl_days=cfg.zubaan_ttl_days)
+        else:
+            database = Database(cfg.resolved_db_path(), clock=clk, ttl_days=cfg.zubaan_ttl_days)
     limiter = JoinRateLimiter(
         max_attempts=cfg.zubaan_join_rate_limit_per_minute,
         window_seconds=60,
@@ -34,6 +42,14 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        if os.environ.get("VERCEL"):
+            try:
+                yield
+            finally:
+                if db is None:
+                    database.close()
+            return
+
         stop_event = asyncio.Event()
 
         async def _cleanup_loop() -> None:

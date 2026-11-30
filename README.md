@@ -101,6 +101,15 @@ uvicorn backend.main:app --host 127.0.0.1 --port 8000
 
 Open [http://127.0.0.1:8000](http://127.0.0.1:8000) in your browser. For frontend hot-reload during development, run `npm run dev` inside `frontend/` (with Vite proxying `/api` requests to port `8000`).
 
+### Vercel Serverless Deployment
+
+Zubaan includes minimal Vercel configuration (`vercel.json` and `api/index.py`) so the Vite SPA (`frontend/dist`) deploys cleanly to Vercel CDN while `/api/*` requests execute via Python FastAPI serverless functions:
+
+- **Environment Variables:** Configure `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-3.5-flash-lite`, and `GEMINI_TRANSCRIBE_MODEL=gemini-3.5-transcribe` inside Vercel Project Settings.
+- **Persistence Modes:**
+  - If `KV_REST_API_URL` & `KV_REST_API_TOKEN` (or `UPSTASH_REDIS_REST_URL` & `UPSTASH_REDIS_REST_TOKEN`) are configured, Zubaan persists bilateral agreements across serverless invocations in shared Redis REST storage (`storage_mode: redis_rest_persistent`).
+  - Without external KV credentials, Vercel serverless falls back safely to `/tmp/zubaan.db` (`storage_mode: vercel_tmp_ephemeral`) rather than failing on the read-only code filesystem; note that ephemeral `/tmp` state is scoped to warm serverless instances and does not persist across cold starts or independent instances.
+
 ### Docker & Docker Compose
 
 ```bash

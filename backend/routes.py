@@ -362,12 +362,23 @@ def _build_state_response(agreement: AgreementRow, role: Role) -> dict[str, Any]
     }
 
 
+def _storage_status(db: Database) -> tuple[str, bool]:
+    mode = getattr(db, "storage_mode", "sqlite")
+    if mode == "redis_rest":
+        return "redis_rest_persistent", True
+    db_path = str(getattr(db, "db_path", ""))
+    if db_path.startswith("/tmp"):
+        return "vercel_tmp_ephemeral", False
+    return "sqlite_local", True
+
+
 @router.get("/health")
 def health(request: Request) -> dict[str, Any]:
     settings = _get_settings(request)
     clock = _get_clock(request)
     db = _get_db(request)
     ai_available = bool(settings.gemini_api_key and settings.gemini_api_key.strip())
+    storage_mode, shared_state_persistent = _storage_status(db)
     return {
         "status": "ok",
         "service": "zubaan",
@@ -376,6 +387,8 @@ def health(request: Request) -> dict[str, Any]:
         "ai_model": settings.gemini_model if ai_available else None,
         "speech_transcribe_available": ai_available,
         "speech_transcribe_model": settings.gemini_transcribe_model if ai_available else None,
+        "storage_mode": storage_mode,
+        "shared_state_persistent": shared_state_persistent,
         "active_agreements": db.count_agreements(),
         "timestamp": clock.now().isoformat(),
     }
@@ -384,7 +397,9 @@ def health(request: Request) -> dict[str, Any]:
 @router.get("/capabilities")
 def capabilities(request: Request) -> dict[str, Any]:
     settings = _get_settings(request)
+    db = _get_db(request)
     ai_available = bool(settings.gemini_api_key and settings.gemini_api_key.strip())
+    storage_mode, shared_state_persistent = _storage_status(db)
     return {
         "ai_available": ai_available,
         "ai_mode": "gemini_configured" if ai_available else "deterministic_fallback",
@@ -396,6 +411,8 @@ def capabilities(request: Request) -> dict[str, Any]:
             if ai_available
             else "GEMINI_API_KEY is not configured. Running in honest deterministic parser fallback mode."
         ),
+        "storage_mode": storage_mode,
+        "shared_state_persistent": shared_state_persistent,
         "retention_days": settings.zubaan_ttl_days,
         "supported_languages": ["en", "hi"],
         "disclaimer_en": EXACT_DISCLAIMER_EN,
