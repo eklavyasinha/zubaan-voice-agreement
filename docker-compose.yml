@@ -1,0 +1,26 @@
+services:
+  zubaan:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      GEMINI_TRANSCRIBE_MODEL: ${GEMINI_TRANSCRIBE_MODEL:-gemini-3.5-transcribe}
+      ZUBAAN_DB_PATH: /data/zubaan.db
+      ZUBAAN_TTL_DAYS: ${ZUBAAN_TTL_DAYS:-7}
+      ZUBAAN_JOIN_RATE_LIMIT_PER_MINUTE: ${ZUBAAN_JOIN_RATE_LIMIT_PER_MINUTE:-5}
+    volumes:
+      - zubaan_data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+
+volumes:
+  zubaan_data:
